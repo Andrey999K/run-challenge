@@ -135,6 +135,9 @@ def register(app: FastAPI):
         ch = db.query_one("SELECT * FROM challenges ORDER BY id LIMIT 1")
         if not (date.fromisoformat(ch["start_date"]) <= d <= date.fromisoformat(ch["end_date"])):
             raise HTTPException(status_code=400, detail="дата вне периода челленджа")
+        if body.action in ("set", "clear") and not body.reason.strip():
+            raise HTTPException(status_code=400,
+                                detail="укажите причину ручной правки")
         row = db.query_one(
             "SELECT * FROM daily_results WHERE participant_id=? AND result_date=?",
             (body.participant_id, body.result_date))

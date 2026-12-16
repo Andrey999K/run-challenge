@@ -71,6 +71,34 @@ def test_login_flow(client):
     assert r.status_code == 200
 
 
+def test_manual_cell_requires_reason(client):
+    from app.auth import create_admin
+    db = client.app.state.db
+    create_admin(db, "admin", "secret-pass-123")
+    r = client.get("/admin/login")
+    csrf = client.cookies.get("rc_csrf")
+    H = {"X-CSRF-Token": csrf}
+    client.post("/admin/login",
+                json={"username": "admin", "password": "secret-pass-123"},
+                headers=H)
+    ch = db.query_one("SELECT start_date FROM challenges ORDER BY id LIMIT 1")
+    db.execute(
+        "INSERT INTO participants(challenge_id, display_name, status, created_at, updated_at)"
+        " VALUES((SELECT id FROM challenges ORDER BY id LIMIT 1), 'X', 'active', 't', 't')")
+    db.commit()
+    pid = db.query_one("SELECT id FROM participants WHERE display_name='X'")["id"]
+    body = {"participant_id": pid, "result_date": ch["start_date"],
+            "action": "set", "distance_km": 5}
+    r = client.post("/admin/api/cell", json=body, headers=H)
+    assert r.status_code == 400, r.text          # без причины — отказ
+    r = client.post("/admin/api/cell",
+                    json=dict(body, reason="исправил ошибочный замер"), headers=H)
+    assert r.status_code == 200, r.text
+    row = db.query_one("SELECT * FROM daily_results WHERE participant_id=?",
+                       (pid,))
+    assert row["manual_override"] == 1 and row["manual_distance_m"] == 5000
+
+
 def test_login_wrong_password(client):
     from app.auth import create_admin
     db = client.app.state.db
