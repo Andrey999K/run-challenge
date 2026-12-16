@@ -49,6 +49,17 @@ def create_admin(db: Database, username: str, password: str) -> bool:
     return True
 
 
+def reset_password(db: Database, username: str, password: str) -> bool:
+    """Reset the password of an existing admin. Single-admin panel by design."""
+    row = db.query_one("SELECT id FROM admins WHERE username=?", (username,))
+    if not row:
+        return False
+    db.execute("UPDATE admins SET password_hash=? WHERE id=?",
+               (hash_password(password), row["id"]))
+    db.commit()
+    return True
+
+
 def check_password(db: Database, username: str, password: str) -> bool:
     row = db.query_one("SELECT * FROM admins WHERE username=?", (username,))
     if not row:

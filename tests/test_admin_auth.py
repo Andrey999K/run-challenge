@@ -110,6 +110,17 @@ def test_manual_cell_requires_reason(client):
     assert row["manual_override"] == 1 and row["manual_distance_m"] == 5000
 
 
+def test_reset_password(client):
+    from app.auth import check_password, create_admin, reset_password
+    db = client.app.state.db
+    create_admin(db, "admin", "old-pass-123")
+    assert check_password(db, "admin", "old-pass-123")
+    assert reset_password(db, "admin", "new-pass-456")
+    assert not check_password(db, "admin", "old-pass-123")
+    assert check_password(db, "admin", "new-pass-456")
+    assert not reset_password(db, "ghost", "x")  # несуществующий — False
+
+
 def test_login_wrong_password(client):
     from app.auth import create_admin
     db = client.app.state.db

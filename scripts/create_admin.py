@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.auth import create_admin  # noqa: E402
+from app.auth import create_admin, reset_password  # noqa: E402
 from app.bootstrap import build_app_state  # noqa: E402
 
 
@@ -23,8 +23,12 @@ def main():
     state = build_app_state()
     if create_admin(state.db, username, p1):
         print(f"Администратор «{username}» создан.")
+    elif input(f"Администратор «{username}» уже существует. "
+               "Сбросить пароль? (yes/no): ").strip().lower() == "yes":
+        if reset_password(state.db, username, p1):
+            print(f"Пароль администратора «{username}» обновлён.")
     else:
-        print(f"Администратор «{username}» уже существует.")
+        print("Отменено.")
 
 
 if __name__ == "__main__":
