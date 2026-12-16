@@ -1,5 +1,5 @@
 """Parser unit tests: teams, dates, distances, edge cases."""
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -119,6 +119,23 @@ def test_day_without_date_restored_from_number(env):
     r = parse_message("День 2 \n0,5 км\n\nЧерные",
                       _sent(env, 1, day=date(2024, 12, 15)), env["ctx"])
     assert r.ok and r.report_date == date(2024, 12, 15) and r.day_number == 2
+
+
+def test_km_number_not_mistaken_for_date(env):
+    # «День 1\n1 км\nЧерные» — «1 км» это дистанция, а не дата «1.01»
+    r = parse_message("День 1 \n1 км \nЧерные \n\n(для истории)",
+                      _sent(env, 1, day=date(2024, 12, 15)), env["ctx"])
+    # отчёт за день 1 (14.12), отправлен 15.12 — уже поздно, не засчитывается
+    assert r.status == "late"
+    assert r.report_date == START and r.day_number == 1
+
+
+def test_decimal_km_after_day_not_mistaken_for_date(env):
+    r = parse_message("День 2 \n1.5 км \nЧёрные",
+                      _sent(env, 2, day=START + timedelta(days=1)),
+                      env["ctx"])
+    assert r.ok and r.report_date == START + timedelta(days=1)
+    assert r.distance_m == 1500
 
 
 def test_day_date_mismatch(env):

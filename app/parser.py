@@ -123,8 +123,8 @@ def _parse_day_date(text: str, ctx: ChallengeContext) -> tuple[int | None, date 
     rest = re.sub(r"^/\s*\d{1,2}\b\s*", "", rest)
 
     day_val = month_val = None
-    # numeric month: 15.12 or 15/12
-    m2 = re.match(r"(\d{1,2})\s*[./]\s*(\d{1,2})", rest)
+    # numeric month: 15.12 or 15/12; «1.5 км» — дистанция, не дата
+    m2 = re.match(r"(\d{1,2})\s*[./]\s*(\d{1,2})(?!\s*(?:км|km|километр\w*))", rest)
     if m2:
         d2, mo2 = int(m2.group(1)), int(m2.group(2))
         if 1 <= d2 <= 31 and 1 <= mo2 <= 12:
@@ -140,7 +140,8 @@ def _parse_day_date(text: str, ctx: ChallengeContext) -> tuple[int | None, date 
     if day_val is None or month_val is None:
         # «День 15.12» (номер дня потерялся, например под эмодзи):
         # захваченное число — день месяца, хвост — месяц
-        m4 = re.match(r"^(\d{1,2})\b", rest)
+        m4 = re.match(
+            r"^(\d{1,2})\b(?!\s*(?:[.,/\-—:]\s*\d|км|km|километр\w*))", rest)
         if m4 and 1 <= day_number <= 31 and 1 <= int(m4.group(1)) <= 12:
             day_val, month_val = day_number, int(m4.group(1))
             day_number = None  # номер дня восстановим из даты ниже
