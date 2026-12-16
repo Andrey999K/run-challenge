@@ -28,9 +28,11 @@ def _tc(app):
     return TestClient(app)
 
 
+ADMIN_PAGES = [
+    "/admin", "/admin/participants", "/admin/teams", "/admin/errors", "/admin/logs",
+]
 ADMIN_ENDPOINTS = [
-    "/admin", "/admin/participants", "/admin/teams", "/admin/errors",
-    "/admin/logs", "/admin/api/participants", "/admin/api/status",
+    "/admin/api/participants", "/admin/api/status",
     "/admin/api/aliases", "/admin/api/unparsed", "/admin/api/logs",
 ]
 
@@ -40,6 +42,15 @@ def test_public_pages_open(client):
     assert r.status_code == 200
     r = client.get("/api/stats")
     assert r.status_code == 200
+
+
+def test_admin_pages_redirect_to_login(client):
+    for url in ADMIN_PAGES:
+        r = client.get(url, follow_redirects=False)
+        assert r.status_code == 303, url
+        assert r.headers["location"] == "/admin/login", url
+        r = client.get(url, follow_redirects=True)
+        assert r.status_code == 200 and "Вход" in r.text, url
 
 
 def test_admin_endpoints_require_auth(client):

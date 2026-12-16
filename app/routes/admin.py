@@ -2,7 +2,7 @@
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from .. import auth
@@ -19,6 +19,12 @@ def register(app: FastAPI):
     def _admin_or_401(request: Request):
         return auth.require_admin(request)
 
+    def _page_or_login(request: Request):
+        """Admin row for HTML pages; redirect to the login page when not signed in."""
+        if auth.current_admin_id(request) is None:
+            return RedirectResponse("/admin/login", status_code=303)
+        return auth.require_admin(request)
+
     def _csrf_guard(request: Request):
         if not auth.check_csrf(request):
             raise HTTPException(status_code=403, detail="CSRF-токен недействителен")
@@ -26,7 +32,9 @@ def register(app: FastAPI):
     # ---------------------------------------------------------------- pages
     @app.get("/admin", response_class=HTMLResponse)
     async def admin_dashboard(request: Request):
-        admin = _admin_or_401(request)
+        admin = _page_or_login(request)
+        if isinstance(admin, RedirectResponse):
+            return admin
         response = templates.TemplateResponse(request, "admin/dashboard.html", {
             "request": request, "admin": admin, "version": APP_VERSION,
             "demo": app.state.settings.is_demo})
@@ -35,25 +43,33 @@ def register(app: FastAPI):
 
     @app.get("/admin/participants", response_class=HTMLResponse)
     async def admin_participants_page(request: Request):
-        admin = _admin_or_401(request)
+        admin = _page_or_login(request)
+        if isinstance(admin, RedirectResponse):
+            return admin
         return templates.TemplateResponse(request, "admin/participants.html", {
             "request": request, "admin": admin})
 
     @app.get("/admin/teams", response_class=HTMLResponse)
     async def admin_teams_page(request: Request):
-        admin = _admin_or_401(request)
+        admin = _page_or_login(request)
+        if isinstance(admin, RedirectResponse):
+            return admin
         return templates.TemplateResponse(request, "admin/teams.html", {
             "request": request, "admin": admin})
 
     @app.get("/admin/errors", response_class=HTMLResponse)
     async def admin_errors_page(request: Request):
-        admin = _admin_or_401(request)
+        admin = _page_or_login(request)
+        if isinstance(admin, RedirectResponse):
+            return admin
         return templates.TemplateResponse(request, "admin/errors.html", {
             "request": request, "admin": admin})
 
     @app.get("/admin/logs", response_class=HTMLResponse)
     async def admin_logs_page(request: Request):
-        admin = _admin_or_401(request)
+        admin = _page_or_login(request)
+        if isinstance(admin, RedirectResponse):
+            return admin
         return templates.TemplateResponse(request, "admin/logs.html", {
             "request": request, "admin": admin})
 
