@@ -41,7 +41,8 @@ LABEL_RE = re.compile(
     re.IGNORECASE,
 )
 BARE_RE = re.compile(r"([+\-]?\s*" + _NUM + r")\s*(км|km|километр\w*)", re.IGNORECASE)
-ITOGO_RE = re.compile(r"итого|всего|сегодня", re.IGNORECASE)
+LABEL_HINT_RE = re.compile(
+    r"(?:сегодня|итого|всего)\s*[:\-—=]?\s*\d", re.IGNORECASE)
 
 
 def normalize(text: str) -> str:
@@ -222,7 +223,9 @@ def _is_report_candidate(text: str) -> bool:
     low = normalize(text)
     if not low:
         return False
-    return bool(ITOGO_RE.search(low) or DAY_RE.search(low))
+    if DAY_RE.search(low):
+        return True
+    return bool(LABEL_HINT_RE.search(low))
 
 
 def parse_message(text: str, sent_at_utc: datetime, ctx: ChallengeContext) -> ParsedReport:

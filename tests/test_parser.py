@@ -158,6 +158,14 @@ def test_not_a_report_is_ignored(env):
     assert r.status == "not_report"
 
 
+def test_chitchat_with_km_and_today_is_ignored(env):
+    # слово «сегодня» + «1.5 км» в болтовне — не отчёт
+    text = ("У меня сегодня телефон от холода выключился, достроил\n"
+            "до дома оставшиеся 1.5 км (чуть позже выложу).")
+    r = parse_message(text, _sent(env, 1), env["ctx"])
+    assert r.status == "not_report"
+
+
 def test_ambiguous_team(env):
     # both teams mentioned -> no guess
     r = parse_message("Команда Жёлтые и Чёрные\nДень 1, 14 декабря\nИтого: 5 км",
