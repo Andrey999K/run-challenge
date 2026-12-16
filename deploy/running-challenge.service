@@ -1,0 +1,24 @@
+[Unit]
+Description=Running Challenge statistics web app
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=running-challenge
+Group=running-challenge
+WorkingDirectory=/opt/running-challenge/repo
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/running-challenge/venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8091 --workers 1
+Restart=on-failure
+RestartSec=5
+# ресурсы и безопасность
+MemoryMax=400M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/running-challenge
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

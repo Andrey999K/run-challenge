@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Участники — Челлендж{% endblock %}
+{% block content %}
+<section class="card">
+  <h3>Добавить участника</h3>
+  <div class="table-controls">
+    <input type="text" id="p-name" placeholder="Отображаемое имя">
+    <input type="number" id="p-tgid" placeholder="Telegram User ID">
+    <select id="p-team"><option value="">Команда…</option></select>
+    <button class="btn" id="p-add">Добавить</button>
+  </div>
+</section>
+<section class="card" style="margin-top:16px">
+  <h3>Список участников</h3>
+  <div class="table-wrap">
+    <table class="plain" id="p-table">
+      <thead><tr><th>ID</th><th>Имя</th><th>Telegram</th><th>Команда</th><th>Статус</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+<div id="modal-root"></div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  function csrf(){var c=document.cookie.split('; ').find(x=>x.indexOf('rc_csrf=')===0);return c?c.split('=')[1]:'';}
+  function api(url,opts){opts=opts||{};opts.headers=Object.assign({'Content-Type':'application/json','X-CSRF-Token':csrf()},opts.headers||{});
+    return fetch(url,opts).then(r=>{if(!r.ok)return r.json().then(j=>{throw new Error(j.detail||'Ошибка')});return r.json();});}
+  var teams=[];
+  function loadTeams(){fetch('/admin/api/aliases').then(r=>r.json()).then(rows=>{
+    var seen={};teams=[];rows.forEach(r=>{if(!seen[r.team_id]){seen[r.team_id]=1;teams.push({id:r.team_id,name:r.team_name});}});
+    var sel=document.getElementById('p-team');
+    sel.innerHTML='<option value="">Команда…</option>'+teams.map(t=>'<option value="'+t.id+'">'+t.name+'</option>').join('');
+  });}
+  function load(){
+    api('/admin/api/participants').then(rows=>{
+      var sel=document.getElementById('p-team');
+      document.querySelector('#p-table tbody').innerHTML=rows.map(p=>
+        '<tr><td>'+p.id+'</td><td>'+esc(p.display_name||p.telegram_name||'')+'</td>'+
+        '<td>'+(p.telegram_user_id||'')+(p.telegram_username?' @'+esc(p.telegram_username):'')+'</td>'+
+        '<td>'+esc(p.team_name||'—')+'</td><td><span class="badge">'+p.status+'</span></td>'+
+        '<td><button class="btn secondary" data-edit="'+p.id+'">Изм.</button> '+
+        '<button class="btn danger" data-merge="'+p.id+'">Объединить</button></td></tr>').join('');
+      document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>editRow(rows.find(r=>r.id==b.dataset.edit)));
+      document.querySelectorAll('[data-merge]').forEach(b=>b.onclick=()=>mergeRow(b.dataset.merge));
+    });
+  }
+  function esc(s){return (s||'').replace(/</g,'&lt;');}
+  function editRow(p){
+    var root=document.getElementById('modal-root');
+    root.innerHTML='<div class="modal-backdrop"><div class="modal"><h3>Участник #'+p.id+'</h3>'+
+      '<label>Имя <input id="e-name" value="'+esc(p.display_name||p.telegram_name||'')+'"></label>'+
+      '<label>Команда <select id="e-team"><option value="">—</option>'+teams.map(t=>'<option value="'+t.id+'"'+(t.id==p.team_id?' selected':'')+'>'+t.name+'</option>').join('')+'</select></label>'+
+      '<label class="small muted"><input type="checkbox" id="e-future" style="width:auto"> применить только к будущим результатам (иначе — ко всему челленджу)</label>'+
+      '<div class="table-controls"><button class="btn" id="e-save">Сохранить</button>'+
+      '<button class="btn secondary" id="e-arch">'+(p.status==='archived'?'Восстановить':'Архивировать')+'</button>'+
+      '<button class="btn danger" id="e-close">Закрыть</button></div></div></div>';
+    document.getElementById('e-close').onclick=()=>root.innerHTML='';
+    document.getElementById('e-save').onclick=()=>api('/admin/api/participants',{method:'POST',body:JSON.stringify({
+      id:p.id,display_name:document.getElementById('e-name').value,
+      team_id:parseInt(document.getElementById('e-team').value)||null,
+      apply_scope:document.getElementById('e-future').checked?'future':'all'})})
+      .then(()=>{root.innerHTML='';load();}).catch(e=>alert(e.message));
+    document.getElementById('e-arch').onclick=()=>api('/admin/api/participants',{method:'POST',body:JSON.stringify({
+      id:p.id,status:p.status==='archived'?'active':'archived'})})
+      .then(()=>{root.innerHTML='';load();}).catch(e=>alert(e.message));
+  }
+  function mergeRow(fromId){
+    var to=prompt('Объединить участника #'+fromId+' с участником (введите ID целевой записи):');
+    if(!to)return;
+    api('/admin/api/participants/merge',{method:'POST',body:JSON.stringify({from_id:parseInt(fromId),to_id:parseInt(to)})})
+      .then(load).catch(e=>alert(e.message));
+  }
+  document.getElementById('p-add').onclick=()=>api('/admin/api/participants',{method:'POST',body:JSON.stringify({
+    display_name:document.getElementById('p-name').value,
+    telegram_user_id:parseInt(document.getElementById('p-tgid').value)||null,
+    team_id:parseInt(document.getElementById('p-team').value)||null})})
+    .then(()=>{document.getElementById('p-name').value='';document.getElementById('p-tgid').value='';load();})
+    .catch(e=>alert(e.message));
+  loadTeams();load();setInterval(load,60000);
+})();
+</script>
+{% endblock %}

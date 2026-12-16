@@ -1,0 +1,29 @@
+# Secrets and credentials
+.env
+*.session
+*.session-journal
+
+# Database and runtime data
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+*.egg-info/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Backups
+backups/
+# Pi agent artifacts
+.pi/

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Админ-панель — Челлендж{% endblock %}
+{% block content %}
+<div class="status-bar card" id="status-bar">Загрузка состояния…</div>
+
+<section class="card" style="margin-bottom:16px">
+  <h3>Синхронизация</h3>
+  <div class="table-controls">
+    <button class="btn" id="sync-today">Синхронизировать сегодня</button>
+    <button class="btn secondary" id="sync-yesterday">Синхронизировать вчера</button>
+    <input type="date" id="sync-date">
+    <button class="btn secondary" id="sync-date-go">Синхронизировать дату</button>
+    <input type="date" id="sync-from"> <span class="muted">по</span>
+    <input type="date" id="sync-to">
+    <button class="btn secondary" id="sync-period">Период</button>
+    <button class="btn secondary" id="sync-all">Весь челлендж</button>
+    <button class="btn secondary" id="toggle-pause">Приостановить</button>
+  </div>
+  <p class="muted small">Кнопки запускают синхронизацию воркером Telegram. При синхронизации закрытого дня изменения потребуется подтвердить.</p>
+</section>
+
+<section class="card">
+  <h3>Таблица результатов <span class="muted small">(клик по ячейке — ручная корректировка)</span></h3>
+  <div class="table-wrap">
+    <table class="stats-table" id="admin-table">
+      <thead><tr id="admin-thead"></tr></thead>
+      <tbody id="admin-tbody"></tbody>
+    </table>
+  </div>
+</section>
+
+<div id="modal-root"></div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/js/admin.js?v=1.0.0"></script>
+{% endblock %}

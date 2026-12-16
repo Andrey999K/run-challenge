@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Журнал — Челлендж{% endblock %}
+{% block content %}
+<section class="card">
+  <h3>Синхронизации</h3>
+  <div class="table-wrap">
+    <table class="plain" id="sync-table">
+      <thead><tr><th>Начало</th><th>Тип</th><th>Период</th><th>Найдено</th><th>Новых</th><th>Обновлено</th><th>Удалено</th><th>Ошибок</th><th>Статус</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+<section class="card" style="margin-top:16px">
+  <h3>Действия и изменения</h3>
+  <div class="table-wrap">
+    <table class="plain" id="audit-table">
+      <thead><tr><th>Время</th><th>Действие</th><th>Объект</th><th>Было</th><th>Стало</th><th>Источник</th><th>Причина</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  function esc(s){return (s||'').toString().replace(/</g,'&lt;').slice(0,200);}
+  function load(){
+    fetch('/admin/api/logs').then(r=>r.json()).then(d=>{
+      document.querySelector('#sync-table tbody').innerHTML=d.sync.map(s=>
+        '<tr><td class="small">'+new Date(s.started_at).toLocaleString('ru-RU')+'</td>'+
+        '<td>'+esc(s.sync_type)+'</td><td class="small">'+esc((s.period_from||'').slice(0,16))+'…'+esc((s.period_to||'').slice(0,16))+'</td>'+
+        '<td>'+s.found_messages+'</td><td>'+s.new_records+'</td><td>'+s.updated_records+'</td>'+
+        '<td>'+s.deleted_messages+'</td><td>'+s.errors+'</td>'+
+        '<td><span class="badge '+(s.status==='success'?'status-ok':(s.status==='failed'?'status-err':'status-warn'))+'">'+esc(s.status)+'</span>'+
+        (s.details?' <span class="muted small" title="'+esc(s.details)+'">⚠</span>':'')+'</td></tr>').join('');
+      document.querySelector('#audit-table tbody').innerHTML=d.audit.map(a=>
+        '<tr><td class="small">'+new Date(a.created_at).toLocaleString('ru-RU')+'</td>'+
+        '<td>'+esc(a.action)+'</td><td class="small">'+esc(a.object_type)+' #'+esc(a.object_id)+'</td>'+
+        '<td class="small">'+esc(a.old_value)+'</td><td class="small">'+esc(a.new_value)+'</td>'+
+        '<td>'+esc(a.source)+'</td><td class="small">'+esc(a.reason)+'</td></tr>').join('');
+    });
+  }
+  load();setInterval(load,30000);
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,94 @@
+:root {
+  --bg: #f5f6f8; --card: #ffffff; --text: #1c1e21; --muted: #6b7280;
+  --border: #e3e6ea; --accent: #2563eb; --shadow: 0 1px 3px rgba(0,0,0,.08);
+  --yellow: #f2c200; --black: #2b2b31;
+}
+[data-theme="dark"] {
+  --bg: #14161a; --card: #1e2126; --text: #e8eaed; --muted: #9aa0a6;
+  --border: #2c3036; --accent: #60a5fa; --shadow: 0 1px 3px rgba(0,0,0,.4);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+a { color: var(--accent); text-decoration: none; }
+.topbar { background: var(--card); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 50; }
+.topbar-inner { max-width: 1200px; margin: 0 auto; padding: 8px 16px; display: flex; align-items: center; justify-content: space-between; }
+.brand { font-weight: 700; font-size: 16px; color: var(--text); }
+.nav { display: flex; gap: 14px; align-items: center; }
+.icon-btn { background: none; border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; cursor: pointer; font-size: 15px; }
+.container { max-width: 1200px; margin: 0 auto; padding: 16px; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; box-shadow: var(--shadow); }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.hidden { display: none !important; }
+.warning { background: #b45309; color: #fff; padding: 8px 12px; border-radius: 8px; margin-bottom: 12px; }
+
+/* summary */
+.summary { margin-bottom: 16px; }
+.summary-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.summary-head h1 { margin: 0 0 4px; font-size: 22px; }
+.summary-facts { text-align: right; }
+.team-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 12px 0; }
+.team-card { background: var(--card); border: 1px solid var(--border); border-left-width: 6px; border-radius: 12px; padding: 12px 14px; box-shadow: var(--shadow); }
+.team-card h3 { margin: 0 0 6px; font-size: 15px; display: flex; justify-content: space-between; }
+.team-card .big { font-size: 24px; font-weight: 700; }
+.rank-badge { background: var(--accent); color: #fff; border-radius: 999px; font-size: 12px; padding: 2px 8px; }
+.progress-wrap { height: 10px; border-radius: 999px; overflow: hidden; display: flex; background: var(--border); }
+.progress-bar { display: flex; height: 100%; transition: width .4s; }
+.progress-seg { height: 100%; }
+
+/* controls */
+.table-controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.table-controls input, .table-controls select {
+  background: var(--card); color: var(--text); border: 1px solid var(--border);
+  border-radius: 8px; padding: 6px 10px;
+}
+.filters { display: flex; gap: 6px; }
+.chip { border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; cursor: pointer; background: var(--card); }
+.chip.active { border-color: var(--accent); color: var(--accent); }
+.btn { display: inline-block; background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 13px; }
+.btn.secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+.btn.danger { background: #b91c1c; }
+
+/* table */
+.table-wrap { overflow: auto; max-height: 70vh; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
+.stats-table { border-collapse: separate; border-spacing: 0; width: 100%; }
+.stats-table th, .stats-table td { padding: 6px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; text-align: right; }
+.stats-table th:first-child, .stats-table td:first-child,
+.stats-table th:nth-child(2), .stats-table td:nth-child(2) { text-align: left; position: sticky; left: 0; background: var(--card); z-index: 2; }
+.stats-table th:nth-child(2), .stats-table td:nth-child(2) { left: var(--col1w, 140px); }
+.stats-table thead th { position: sticky; top: 0; background: var(--card); z-index: 3; border-bottom: 2px solid var(--border); cursor: default; }
+.stats-table thead th:first-child { z-index: 4; }
+.stats-table tbody tr:hover td { background: color-mix(in srgb, var(--accent) 6%, var(--card)); }
+.stats-table td.total { font-weight: 700; min-width: 84px; }
+.stats-table td.today { background: color-mix(in srgb, var(--accent) 12%, var(--card)); font-weight: 600; }
+.team-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+tr.team-yellow td:first-child { border-left: 4px solid var(--yellow); }
+tr.team-black td:first-child { border-left: 4px solid var(--black); }
+.group-row td { background: color-mix(in srgb, var(--border) 50%, var(--card)); font-weight: 700; text-align: left !important; position: sticky; left: 0; }
+
+/* login */
+.login-box { max-width: 360px; margin: 40px auto; }
+.login-box input { width: 100%; padding: 8px 10px; margin: 6px 0; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); }
+.error { color: #dc2626; margin: 6px 0; }
+
+/* admin */
+.admin-grid { display: grid; gap: 16px; }
+table.plain { width: 100%; border-collapse: collapse; }
+table.plain th, table.plain td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; font-size: 13px; }
+.status-ok { color: #16a34a; } .status-err { color: #dc2626; } .status-warn { color: #d97706; }
+.badge { border-radius: 999px; padding: 1px 8px; font-size: 12px; background: var(--border); }
+.manual-flag { color: var(--accent); cursor: help; margin-left: 4px; }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 100; }
+.modal { background: var(--card); border-radius: 12px; padding: 16px; width: 340px; }
+.modal input, .modal textarea { width: 100%; margin: 6px 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); }
+@media (max-width: 640px) {
+  .stats-table th:nth-child(2), .stats-table td:nth-child(2) { left: var(--col1w, 110px); }
+  .summary-head { flex-direction: column; }
+  .summary-facts { text-align: left; }
+}
+/* participant name -> telegram link */
+.tg-link { color: var(--text); border-bottom: 1px dotted var(--accent); }
+.tg-link:hover { color: var(--accent); }

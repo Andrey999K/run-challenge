@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Ошибки парсинга — Челлендж{% endblock %}
+{% block content %}
+<section class="card">
+  <h3>Нераспознанные и спорные отчёты</h3>
+  <div class="table-wrap">
+    <table class="plain" id="e-table">
+      <thead><tr><th>Отправитель</th><th>Текст</th><th>Время</th><th>Статус</th><th>Причина</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+<div id="modal-root"></div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  function csrf(){var c=document.cookie.split('; ').find(x=>x.indexOf('rc_csrf=')===0);return c?c.split('=')[1]:'';}
+  function api(url,opts){opts=opts||{};opts.headers=Object.assign({'Content-Type':'application/json','X-CSRF-Token':csrf()},opts.headers||{});
+    return fetch(url,opts).then(r=>{if(!r.ok)return r.json().then(j=>{throw new Error(j.detail||'Ошибка')});return r.json();});}
+  function esc(s){return (s||'').replace(/</g,'&lt;').replace(/\n/g,'<br>');}
+  var participants=[];
+  fetch('/admin/api/participants').then(r=>r.json()).then(p=>{participants=p;});
+  var statusNames={unrecognized:'не распознано',team_conflict:'конфликт команды',late:'поздний отчёт',suspicious:'подозрительно'};
+  function load(){
+    api('/admin/api/unparsed').then(rows=>{
+      document.querySelector('#e-table tbody').innerHTML=rows.map(r=>
+        '<tr><td>'+esc(r.display_name||r.telegram_name||'')+'<br><span class="muted small">'+(r.tg_link?'<a href="'+r.tg_link+'" target="_blank">сообщение</a>':'')+'</span></td>'+
+        '<td>'+esc(r.text)+'</td><td class="small">'+new Date(r.sent_at).toLocaleString('ru-RU')+'</td>'+
+        '<td><span class="badge">'+(statusNames[r.parse_status]||r.parse_status)+'</span></td>'+
+        '<td class="small">'+esc(r.error_text||'')+(r.report_date?'<br>распознано: '+r.report_date+(r.distance_m?', '+(r.distance_m/1000)+' км':''):'')+'</td>'+
+        '<td><button class="btn secondary" data-fix="'+r.id+'">Исправить</button> '+
+        '<button class="btn danger" data-ign="'+r.id+'">Игнорировать</button></td></tr>').join('')
+        || '<tr><td colspan="6" class="muted">Нет нераспознанных сообщений 🎉</td></tr>';
+      document.querySelectorAll('[data-fix]').forEach(b=>b.onclick=()=>openFix(rows.find(r=>r.id==b.dataset.fix)));
+      document.querySelectorAll('[data-ign]').forEach(b=>b.onclick=()=>
+        api('/admin/api/unparsed',{method:'POST',body:JSON.stringify({message_id:parseInt(b.dataset.ign),action:'ignore'})})
+          .then(load).catch(e=>alert(e.message)));
+    });
+  }
+  function openFix(r){
+    var root=document.getElementById('modal-root');
+    var opts=participants.map(p=>'<option value="'+p.id+'">'+esc(p.display_name||p.telegram_name||'#'+p.id)+'</option>').join('');
+    root.innerHTML='<div class="modal-backdrop"><div class="modal"><h3>Исправить отчёт</h3>'+
+      '<p class="small muted">'+esc(r.text)+'</p>'+
+      '<label>Участник <select id="f-p">'+opts+'</select></label>'+
+      '<label>Дата <input type="date" id="f-date" value="'+(r.report_date||'')+'"></label>'+
+      '<label>Дистанция, км <input type="number" step="0.01" min="0" id="f-km" value="'+(r.distance_m?(r.distance_m/1000):'')+'"></label>'+
+      '<div class="table-controls"><button class="btn" id="f-save">Добавить в таблицу</button>'+
+      '<button class="btn danger" id="f-close">Закрыть</button></div></div></div>';
+    document.getElementById('f-close').onclick=()=>root.innerHTML='';
+    document.getElementById('f-save').onclick=()=>api('/admin/api/unparsed',{method:'POST',body:JSON.stringify({
+      message_id:r.id,action:'apply',participant_id:parseInt(document.getElementById('f-p').value),
+      result_date:document.getElementById('f-date').value,
+      distance_km:parseFloat(document.getElementById('f-km').value.replace(',','.'))})})
+      .then(()=>{root.innerHTML='';load();}).catch(e=>alert(e.message));
+  }
+  load();setInterval(load,60000);
+})();
+</script>
+{% endblock %}

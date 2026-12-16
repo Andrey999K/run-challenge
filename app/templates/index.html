@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block content %}
+<div id="stale-warning" class="warning hidden">⚠ Данные могут быть неактуальны: синхронизация с Telegram временно недоступна.</div>
+
+<section class="summary" id="team-summary">
+  <div class="summary-head">
+    <div>
+      <h1 id="challenge-name">Загрузка…</h1>
+      <p class="muted" id="challenge-period"></p>
+    </div>
+    <div class="summary-facts" id="summary-facts"></div>
+  </div>
+  <div class="team-cards" id="team-cards"></div>
+  <div class="progress-wrap">
+    <div class="progress-bar" id="team-progress"></div>
+  </div>
+</section>
+
+<section class="table-controls">
+  <input type="search" id="search" placeholder="Поиск по имени…">
+  <div class="filters" id="team-filters"></div>
+  <div class="sort-controls">
+    <select id="sort-by">
+      <option value="total">Сортировка: всего</option>
+      <option value="name">Сортировка: имя</option>
+      <option value="day">Сортировка: за день</option>
+    </select>
+    <select id="sort-day" class="hidden"></select>
+    <select id="sort-dir">
+      <option value="desc">по убыванию</option>
+      <option value="asc">по возрастанию</option>
+    </select>
+  </div>
+  <a class="btn" href="/api/export.csv">CSV</a>
+</section>
+
+<div class="table-wrap">
+  <table class="stats-table" id="stats-table">
+    <thead><tr id="thead-row"></tr></thead>
+    <tbody id="tbody"></tbody>
+  </table>
+</div>
+<p class="muted small">Пустая ячейка — нет отчёта. «0» — отчёт с нулевой дистанцией. Обновление каждые 45 секунд.</p>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/public.js?v=1.1.0"></script>
+{% endblock %}

@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Команды — Челлендж{% endblock %}
+{% block content %}
+<section class="card">
+  <h3>Команды</h3>
+  <div id="teams-list"></div>
+</section>
+<section class="card" style="margin-top:16px">
+  <h3>Синонимы</h3>
+  <div class="table-controls">
+    <select id="a-team"></select>
+    <input type="text" id="a-alias" placeholder="Новый синоним">
+    <button class="btn" id="a-add">Добавить</button>
+  </div>
+  <table class="plain" id="a-table">
+    <thead><tr><th>Команда</th><th>Синоним</th><th></th></tr></thead>
+    <tbody></tbody>
+  </table>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  function csrf(){var c=document.cookie.split('; ').find(x=>x.indexOf('rc_csrf=')===0);return c?c.split('=')[1]:'';}
+  function api(url,opts){opts=opts||{};opts.headers=Object.assign({'Content-Type':'application/json','X-CSRF-Token':csrf()},opts.headers||{});
+    return fetch(url,opts).then(r=>{if(!r.ok)return r.json().then(j=>{throw new Error(j.detail||'Ошибка')});return r.json();});}
+  function esc(s){return (s||'').replace(/</g,'&lt;');}
+  var teams=[];
+  function loadTeams(){
+    fetch('/admin/api/aliases').then(r=>r.json()).then(rows=>{
+      var seen={};teams=[];rows.forEach(r=>{if(!seen[r.team_id]){seen[r.team_id]=1;teams.push({id:r.team_id,name:r.team_name});}});
+      document.getElementById('a-team').innerHTML=teams.map(t=>'<option value="'+t.id+'">'+t.name+'</option>').join('');
+    });
+    fetch('/admin/api/status').then(r=>r.json()); // warm-up, teams names from aliases above
+  }
+  function renderTeams(){
+    document.getElementById('teams-list').innerHTML=teams.map(t=>
+      '<div class="table-controls" style="margin-bottom:8px">'+
+      '<input type="text" value="'+esc(t.name)+'" data-tname="'+t.id+'"> '+
+      '<input type="color" data-tcolor="'+t.id+'" value="#888888"> '+
+      '<button class="btn secondary" data-tsave="'+t.id+'">Сохранить</button></div>').join('');
+    document.querySelectorAll('[data-tsave]').forEach(b=>b.onclick=()=>{
+      var id=parseInt(b.dataset.tsave);
+      api('/admin/api/teams',{method:'POST',body:JSON.stringify({id:id,
+        name:document.querySelector('[data-tname="'+id+'"]').value,
+        color:document.querySelector('[data-tcolor="'+id+'"]').value})})
+        .then(()=>alert('Сохранено')).catch(e=>alert(e.message));
+    });
+  }
+  function loadAliases(){
+    api('/admin/api/aliases').then(rows=>{
+      document.querySelector('#a-table tbody').innerHTML=rows.map(r=>
+        '<tr><td>'+esc(r.team_name)+'</td><td>'+esc(r.alias)+'</td>'+
+        '<td><button class="btn danger" data-del="'+r.id+'">Удалить</button></td></tr>').join('');
+      document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>
+        api('/admin/api/aliases/'+b.dataset.del,{method:'DELETE'})
+          .then(loadAliases).catch(e=>alert(e.message)));
+    });
+  }
+  document.getElementById('a-add').onclick=()=>api('/admin/api/aliases',{method:'POST',body:JSON.stringify({
+    team_id:parseInt(document.getElementById('a-team').value),
+    alias:document.getElementById('a-alias').value})})
+    .then(()=>{document.getElementById('a-alias').value='';loadAliases();})
+    .catch(e=>alert(e.message));
+  // initial: teams come from aliases; also fetch names via teams endpoint fallback
+  fetch('/admin/api/aliases').then(r=>r.json()).then(rows=>{
+    var seen={};teams=[];rows.forEach(r=>{if(!seen[r.team_id]){seen[r.team_id]=1;teams.push({id:r.team_id,name:r.team_name});}});
+    document.getElementById('a-team').innerHTML=teams.map(t=>'<option value="'+t.id+'">'+t.name+'</option>').join('');
+    renderTeams();loadAliases();
+  });
+})();
+</script>
+{% endblock %}
