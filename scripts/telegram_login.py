@@ -27,7 +27,7 @@ async def main():
         pass
     client = TelegramClient(str(session_path), settings.api_id, settings.api_hash)
     phone = settings.phone_number or input("Номер телефона (+7...): ").strip()
-    await client.start(phone=lambda _: phone)
+    await client.start(phone=phone)
     me = await client.get_me()
     print(f"Успешно. Вошли как {me.first_name or ''} {me.last_name or ''} "
           f"(id={me.id}). Сессия сохранена: {session_path}")
