@@ -1,39 +1,32 @@
 # Пример отдельного virtual host для Running Challenge.
 # НЕ перезаписывайте существующие конфиги nginx.
 # Перед применением: sudo nginx -t, затем sudo systemctl reload nginx.
-# Замените challenge.example.com на ваш домен.
+# Замените challenge.example.com на ваш домен/сабдомен.
 #
 # Приложение слушает только 127.0.0.1:8091 (см. systemd unit),
 # наружу этот порт не открывается.
+#
+# ВАЖНО про certbot: не ставьте в 80-блок «return 301 https://...» —
+# certbot при деплое сертификата скопирует этот location в 443-блок
+# и получится редирект-петля (ERR_TOO_MANY_REDIRECTS).
+# Пусть 80-блок сразу проксирует на приложение; редирект http->https
+# certbot добавит сам, когда вы выберете опцию «Redirect» при запуске.
 
 server {
     listen 80;
     listen [::]:80;
     server_name challenge.example.com;
 
-    # все запросы на HTTPS
+    # все запросы проксируем на приложение (статика раздаётся им же)
     location / {
-        return 301 https://$host$request_uri;
+        proxy_pass http://127.0.0.1:8091;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
     }
 }
 
-# HTTPS-блок certbot добавит автоматически (certbot --nginx -d ...).
-# После этого раскомментируйте и заполните:
-#
-# server {
-#     listen 443 ssl;
-#     listen [::]:443 ssl;
-#     server_name challenge.example.com;
-#
-#     ssl_certificate     /etc/letsencrypt/live/challenge.example.com/fullchain.pem;
-#     ssl_certificate_key /etc/letsencrypt/live/challenge.example.com/privkey.pem;
-#
-#     # статика раздаётся приложением, проксируем всё на внутренний порт
-#     location / {
-#         proxy_pass http://127.0.0.1:8091;
-#         proxy_set_header Host $host;
-#         proxy_set_header X-Real-IP $remote_addr;
-#         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-#         proxy_set_header X-Forwarded-Proto $scheme;
-#     }
-# }
+# После certbot --nginx -d <домен> (опция 2: Redirect) конфиг будет
+# содержать два блока: 80 -> return 301 https://..., и 443 ssl с этим
+# же proxy_pass. Редирект в 443-блоке не нужен — не добавляйте его.

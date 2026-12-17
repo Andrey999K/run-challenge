@@ -213,6 +213,12 @@ sudo certbot --nginx -d challenge.example.com
 Certbot сам добавит `listen 443 ssl` в ваш vhost. При HTTPS cookie сессии
 автоматически получают флаг `Secure`.
 
+**Важно:** в исходном конфиге 80-блок должен проксировать на приложение
+(как в `deploy/nginx.conf.example`), а не делать `return 301 https://...`.
+Иначе certbot скопирует этот редирект в 443-блок и получится петля
+(`ERR_TOO_MANY_REDIRECTS`). Редирект http→https certbot добавит сам,
+если при запуске выбрать опцию «Redirect».
+
 ## 24. Логи
 
 ```bash
