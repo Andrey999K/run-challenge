@@ -6,6 +6,7 @@ apscheduler>=3.10
 argon2-cffi>=23.1
 python-dotenv>=1.0
 python-multipart>=0.0.9
+openpyxl>=3.1
 
 # testing
 pytest>=8.0

@@ -1,15 +1,16 @@
 """FastAPI application: routes, templates, scheduler startup."""
 from __future__ import annotations
 
-import csv
 import io
 import logging
 from datetime import datetime
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+import openpyxl
+from openpyxl.utils import get_column_letter
 
 from .auth import require_admin, current_admin_id
 from .bootstrap import build_app_state
@@ -77,24 +78,94 @@ async def favicon():
         media_type="image/svg+xml")
 
 
-@app.get("/api/export.csv")
-async def export_csv():
+@app.get("/api/export.xlsx")
+async def export_xlsx():
+    """Excel-выгрузка в формате книги «Мотивейтед Бег»: статистика по участникам
+    и командам (формулы SUM), список участников и расстановка по командам."""
     stats = build_stats(app.state.db, app.state.settings.challenge_tz)
     if not stats.get("configured"):
         return JSONResponse({"error": "челлендж не настроен"}, status_code=400)
-    buf = io.StringIO()
-    w = csv.writer(buf, delimiter=";")
-    header = ["Участник", "Команда", "Всего"] + stats["days"]
-    w.writerow(header)
-    for r in stats["participants"]:
-        w.writerow([r["name"], r["team"],
-                    r["total"] if r["total"] is not None else ""] +
-                   [r["days"].get(d, "") if r["days"].get(d) is not None else ""
-                    for d in stats["days"]])
-    buf.seek(0)
-    return StreamingResponse(
-        iter([buf.getvalue()]), media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": "attachment; filename=challenge.csv"})
+
+    days = stats["days"]
+    day_labels = [d[8:10] + "/" + d[5:7] for d in days]  # дд/мм
+    last_letter = get_column_letter(3 + len(days))  # день 1 — колонка D
+    teams = stats["teams"]
+    team_rank = {t["id"]: i for i, t in enumerate(teams)}
+    parts = stats["participants"]
+
+    wb = openpyxl.Workbook()
+
+    # --- лист 1: статистика по участникам ---
+    ws = wb.active
+    ws.title = "Статистика по участникам"
+    ws.append(["Участник", "Команда", "Общая дистанция"] + day_labels)
+    by_team = sorted(parts, key=lambda r: (team_rank.get(r["team_id"], 99),
+                                           -(r["total"] or 0)))
+    for i, r in enumerate(by_team, start=2):
+        ws.append([r["name"], r["team"],
+                   f"=SUM(D{i}:{last_letter}{i})"] +
+                  [r["days"].get(d) if r["days"].get(d) is not None else None
+                   for d in days])
+
+    # --- лист 2: статистика по командам ---
+    ws2 = wb.create_sheet("Статистика по командам")
+    ws2.append(["Команда", "Общая дистанция", "Разница в дистанции"] + day_labels)
+    n = len(teams)
+    for i, t in enumerate(teams, start=2):
+        members = [r for r in parts if r["team_id"] == t["id"]]
+        row = [t["name"], f"=SUM(D{i}:{last_letter}{i})"]
+        if n == 2:  # как в образце: живая формула сравнения двух команд
+            a, b = 2, 3
+            t1, t2 = teams[0]["name"], teams[1]["name"]
+            row.append(f'=IF(B{a}>B{b},"{t1} +"&(B{a}-B{b})&" км",'
+                       f'IF(B{b}>B{a},"{t2} +"&(B{b}-B{a})&" км","Ничья"))')
+        else:
+            lead = max(teams, key=lambda x: x["total_km"])
+            diff = t["total_km"] - lead["total_km"]
+            row.append("лидер" if diff == 0 else f"{diff:+.2f} км от лидера")
+        ws2.append(row)
+        for j, d in enumerate(days):
+            vals = [r["days"].get(d) for r in members
+                    if r["days"].get(d) is not None]
+            ws2.cell(row=i, column=4 + j, value=sum(vals) if vals else None)
+
+    # --- лист 3: список участников ---
+    ws3 = wb.create_sheet("Список участников")
+    ws3.append(["Участник", "Уровень", _km_header(len(days)), "Команда", "Роль"])
+    for r in sorted(parts, key=lambda r: -(r["total"] or 0)):
+        ws3.append([r["name"], None, r["total"] if r["total"] is not None else 0,
+                    r["team"], None])
+
+    # --- лист 4: расстановка по командам ---
+    ws4 = wb.create_sheet("Команды")
+    cols = []
+    for t in teams:
+        cols.append([t["name"]] +
+                    [r["name"] for r in sorted(
+                        (r for r in parts if r["team_id"] == t["id"]),
+                        key=lambda r: -(r["total"] or 0))])
+    depth = max(len(c) for c in cols)
+    for i in range(depth):
+        ws4.append([c[i] if i < len(c) else None for c in cols])
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return Response(
+        buf.getvalue(),
+        media_type="application/vnd.openxmlformats-officedocument"
+                   ".spreadsheetml.sheet",
+        headers={"Content-Disposition": "attachment; filename=challenge.xlsx"})
+
+
+def _km_header(n_days: int) -> str:
+    if n_days % 10 == 1 and n_days % 100 != 11:
+        form = "день"
+    elif n_days % 10 in (2, 3, 4) and n_days % 100 not in (12, 13, 14):
+        form = "дня"
+    else:
+        form = "дней"
+    return f"Дистанция за {n_days} {form}"
+
 
 
 # -------------------------------------------------------------------- admin
