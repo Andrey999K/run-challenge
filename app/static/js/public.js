@@ -93,9 +93,40 @@
         '<td><span class="team-dot" style="background:' + r.team_color + '"></span>' + r.team + '</td>' +
         '<td class="total">' + (r.total === null ? '' : fmt(r.total)) + '</td>' + cells + '</tr>';
     }).join('');
-    document.getElementById('tbody').innerHTML = html ||
+    var foot = '';
+    if (rows.length) foot = totalsRowsHtml(rows);
+    document.getElementById('tbody').innerHTML = html + foot ||
       '<tr><td colspan="99" class="muted">Ничего не найдено</td></tr>';
     fixStickyOffset();
+  }
+
+  function totalRowHtml(label, color, list) {
+    var dayTotals = state.data;
+    var sum = list.reduce(function (s, r) { return s + (r.total || 0); }, 0);
+    var cells = dayTotals.days.map(function (day) {
+      var has = list.some(function (r) { return r.days[day] !== null && r.days[day] !== undefined; });
+      var cls = day === dayTotals.today ? ' class="today"' : '';
+      if (!has) return '<td' + cls + '></td>';
+      var v = list.reduce(function (s, r) { return s + (r.days[day] || 0); }, 0);
+      return '<td' + cls + '>' + fmt(v) + '</td>';
+    }).join('');
+    var name = '<span class="team-dot" style="background:' + (color || '#888') + '"></span>' + esc(label);
+    return '<tr class="total-row"><td>' + name + '</td><td></td>' +
+      '<td class="total">' + fmt(sum) + '</td>' + cells + '</tr>';
+  }
+
+  function totalsRowsHtml(rows) {
+    var d = state.data;
+    if (state.teamFilter) {
+      var t = d.teams.filter(function (t) { return String(t.id) === String(state.teamFilter); })[0];
+      return totalRowHtml('Всего', t && t.color, rows);
+    }
+    // no team filter: one "Всего" row per team, so each team's daily
+    // contribution is visible
+    return d.teams.map(function (t) {
+      var list = rows.filter(function (r) { return r.team_id === t.id; });
+      return totalRowHtml('Всего: ' + t.name, t.color, list);
+    }).join('');
   }
 
   // keep the sticky "Ком" column aligned with the actual first-column width
