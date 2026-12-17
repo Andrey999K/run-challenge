@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 import openpyxl
+from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from .auth import require_admin, current_admin_id
@@ -94,6 +95,25 @@ async def export_xlsx():
     parts = stats["participants"]
 
     wb = openpyxl.Workbook()
+    header_fill = PatternFill("solid", fgColor="2B2B31")
+    header_font = Font(bold=True, color="FFFFFF")
+    thin = Alignment(horizontal="left")
+
+    def style_header(sheet, ncols=None):
+        ncols = ncols or sheet.max_column
+        for j in range(1, ncols + 1):
+            c = sheet.cell(1, j)
+            c.fill = header_fill
+            c.font = header_font
+            c.alignment = thin
+        sheet.freeze_panes = "A2"
+
+    def team_style(t):
+        """Фон/шрифт строки под цвет команды: жёлтые — светлые, чёрные — тёмные."""
+        n = (t or "").lower()
+        if n.startswith("ч") or "black" in n:
+            return PatternFill("solid", fgColor="434343"), Font(color="FFFFFF")
+        return PatternFill("solid", fgColor="FFF2CC"), None
 
     # --- лист 1: статистика по участникам ---
     ws = wb.active
@@ -106,6 +126,21 @@ async def export_xlsx():
                    f"=SUM(D{i}:{last_letter}{i})"] +
                   [r["days"].get(d) if r["days"].get(d) is not None else None
                    for d in days])
+        fill, font = team_style(r["team"])
+        for j in range(1, 4 + len(days)):
+            c = ws.cell(i, j)
+            c.fill = fill
+            if font:
+                c.font = font
+        ws.cell(i, 1).font = Font(bold=True, color=font.color.rgb if font else "1C1E21")
+        for j in range(3, 4 + len(days)):
+            ws.cell(i, j).number_format = "0.00"
+    style_header(ws)
+    ws.column_dimensions["A"].width = 24
+    ws.column_dimensions["B"].width = 20
+    ws.column_dimensions["C"].width = 16
+    for j in range(4, 4 + len(days)):
+        ws.column_dimensions[get_column_letter(j)].width = 9
 
     # --- лист 2: статистика по командам ---
     ws2 = wb.create_sheet("Статистика по командам")
@@ -124,10 +159,25 @@ async def export_xlsx():
             diff = t["total_km"] - lead["total_km"]
             row.append("лидер" if diff == 0 else f"{diff:+.2f} км от лидера")
         ws2.append(row)
+        fill, font = team_style(t["name"])
+        for j in range(1, 4 + len(days)):
+            c = ws2.cell(i, j)
+            c.fill = fill
+            if font:
+                c.font = font
+        ws2.cell(i, 1).font = Font(bold=True, color=font.color.rgb if font else "1C1E21")
+        for j in range(2, 4 + len(days)):
+            ws2.cell(i, j).number_format = "0.00"
         for j, d in enumerate(days):
             vals = [r["days"].get(d) for r in members
                     if r["days"].get(d) is not None]
             ws2.cell(row=i, column=4 + j, value=sum(vals) if vals else None)
+    style_header(ws2)
+    ws2.column_dimensions["A"].width = 20
+    ws2.column_dimensions["B"].width = 16
+    ws2.column_dimensions["C"].width = 28
+    for j in range(4, 4 + len(days)):
+        ws2.column_dimensions[get_column_letter(j)].width = 9
 
     # --- лист 3: список участников ---
     ws3 = wb.create_sheet("Список участников")
@@ -135,6 +185,10 @@ async def export_xlsx():
     for r in sorted(parts, key=lambda r: -(r["total"] or 0)):
         ws3.append([r["name"], None, r["total"] if r["total"] is not None else 0,
                     r["team"], None])
+        ws3.cell(ws3.max_row, 3).number_format = "0.00"
+    style_header(ws3)
+    for col, w in (("A", 26), ("B", 14), ("C", 22), ("D", 20), ("E", 14)):
+        ws3.column_dimensions[col].width = w
 
     # --- лист 4: расстановка по командам ---
     ws4 = wb.create_sheet("Команды")
@@ -147,6 +201,17 @@ async def export_xlsx():
     depth = max(len(c) for c in cols)
     for i in range(depth):
         ws4.append([c[i] if i < len(c) else None for c in cols])
+    style_header(ws4, ncols=len(teams))
+    for k, t in enumerate(teams, start=1):
+        fill, _ = team_style(t["name"])
+        n = t["name"].lower()
+        light = not (n.startswith("ч") or "black" in n)
+        c = ws4.cell(1, k)
+        c.fill = fill
+        c.font = Font(bold=True, color="1C1E21" if light else "FFFFFF")
+        for i in range(1, depth):
+            ws4.cell(i + 1, k).font = Font(bold=True, color="1C1E21")
+        ws4.column_dimensions[get_column_letter(k)].width = 22
 
     buf = io.BytesIO()
     wb.save(buf)
