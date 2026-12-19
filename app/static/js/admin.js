@@ -13,7 +13,7 @@
     });
   }
   function fmt(v) { return v === null || v === undefined ? '' : (Math.round(v * 100) / 100).toString().replace('.', ','); }
-  function fmtDay(iso) { return iso.slice(8, 10) + '/' + iso.slice(5, 7); }
+  function fmtDay(iso) { return iso.slice(8, 10) + '.' + iso.slice(5, 7); }
 
   // ---------------------------------------------------------------- status
   function loadStatus() {

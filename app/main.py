@@ -88,7 +88,7 @@ async def export_xlsx():
         return JSONResponse({"error": "челлендж не настроен"}, status_code=400)
 
     days = stats["days"]
-    day_labels = [d[8:10] + "/" + d[5:7] for d in days]  # дд/мм
+    day_labels = [d[8:10] + "." + d[5:7] for d in days]  # дд.мм
     last_letter = get_column_letter(3 + len(days))  # день 1 — колонка D
     teams = stats["teams"]
     team_rank = {t["id"]: i for i, t in enumerate(teams)}
