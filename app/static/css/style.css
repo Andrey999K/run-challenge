@@ -71,6 +71,8 @@ a { color: var(--accent); text-decoration: none; }
 .stats-table td.total { font-weight: 700; min-width: 84px; }
 .stats-table td.today { background: color-mix(in srgb, var(--accent) 12%, var(--card)); font-weight: 600; }
 .team-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+/* контур, чтобы тёмный кружок не сливался с фоном тёмной темы */
+[data-theme="dark"] .team-dot { box-shadow: 0 0 0 1px rgba(255, 255, 255, .45); }
 tr.team-yellow td:first-child { border-left: 4px solid var(--yellow); }
 tr.team-black td:first-child { border-left: 4px solid var(--black); }
 .stats-table tr.total-row td { background: color-mix(in srgb, var(--accent) 8%, var(--card)); font-weight: 700; border-top: 2px solid var(--border); }
