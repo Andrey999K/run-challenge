@@ -243,7 +243,7 @@ class Database:
 
     def audit(self, action: str, object_type: str, object_id: Any = None,
               old_value: str = "", new_value: str = "",
-              source: str = "admin", reason: str = "") -> None:
+              source: str = "admin", reason: str = "", *, commit: bool = True) -> None:
         from datetime import datetime, timezone
         self.execute(
             "INSERT INTO audit_logs(created_at, action, object_type, object_id, "
@@ -251,4 +251,5 @@ class Database:
             (datetime.now(timezone.utc).isoformat(), action, object_type,
              str(object_id) if object_id is not None else None,
              old_value, new_value, source, reason))
-        self.commit()
+        if commit:
+            self.commit()

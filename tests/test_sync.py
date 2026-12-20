@@ -83,6 +83,104 @@ def test_resync_without_duplication(env):
         "SELECT COUNT(*) c FROM daily_results")["c"] == 1
 
 
+def test_repeated_previous_day_heading_is_corrected(env):
+    day5 = START + timedelta(days=4)
+    day6 = day5 + timedelta(days=1)
+    heading = "Черные 🖤\nДень 5, 18 декабря\n"
+    previous = env["msg"](heading + "Сегодня: 12.5км\nВсего: 195.8км",
+                          mid=1, day=day5)
+    report = env["msg"](heading + "Сегодня: 22.7км\nВсего: 218.5км\n\n"
+                        "https://strava.app.link/Leb43wpo08b\n\nвосстановительная",
+                        mid=2, day=day6, sent_hour=23.5)
+    # Telegram returns reports in reverse chronological order.
+    _sync(env, [report, previous])
+    p = participant(env)
+    assert cell(env, p["id"], day5)["auto_distance_m"] == 12500
+    assert cell(env, p["id"], day6)["auto_distance_m"] == 22700
+    row = env["db"].query_one("SELECT * FROM telegram_messages WHERE message_id=2")
+    assert row["parse_status"] == "ok"
+    assert row["day_number"] == 6
+    assert row["report_date"] == day6.isoformat()
+    assert row["text"] == report["text"]
+
+    _sync(env, [report, previous])
+    assert cell(env, p["id"], day6)["auto_distance_m"] == 22700
+    assert env["db"].query_one(
+        "SELECT COUNT(*) c FROM audit_logs WHERE action='report_date_corrected'")["c"] == 1
+
+
+def test_late_report_without_own_previous_report_still_requires_review(env):
+    _sync(env, [env["msg"](REPORT, sender_id=2, mid=1),
+                env["msg"](REPORT.replace("5.15", "8"), mid=2,
+                           day=START + timedelta(days=1))])
+    row = env["db"].query_one("SELECT * FROM telegram_messages WHERE message_id=2")
+    assert row["parse_status"] == "late"
+    assert cell(env, participant(env)["id"], START + timedelta(days=1)) is None
+
+
+def test_previously_rejected_report_is_corrected_on_resync(env):
+    next_day = START + timedelta(days=1)
+    report = env["msg"](REPORT.replace("5.15", "8"), mid=2, day=next_day)
+    _sync(env, [report])
+    assert env["db"].query_one(
+        "SELECT parse_status FROM telegram_messages WHERE message_id=2")["parse_status"] == "late"
+
+    _sync(env, [env["msg"](REPORT, mid=1)])
+    _sync(env, [report])
+    p = participant(env)
+    assert cell(env, p["id"], START)["auto_distance_m"] == 5150
+    assert cell(env, p["id"], next_day)["auto_distance_m"] == 8000
+
+
+def test_deleted_previous_report_cannot_justify_date_correction(env):
+    _sync(env, [env["msg"](REPORT, mid=1)])
+    next_day = START + timedelta(days=1)
+    _sync(env, [env["msg"](REPORT.replace("5.15", "8"), mid=2, day=next_day)],
+          authoritative=True)
+    row = env["db"].query_one("SELECT * FROM telegram_messages WHERE message_id=2")
+    assert row["parse_status"] == "late"
+    assert cell(env, participant(env)["id"], next_day) is None
+
+
+def test_repeated_heading_does_not_correct_reports_two_days_late(env):
+    _sync(env, [env["msg"](REPORT, mid=1),
+                env["msg"](REPORT.replace("5.15", "8"), mid=2,
+                           day=START + timedelta(days=2))])
+    row = env["db"].query_one("SELECT * FROM telegram_messages WHERE message_id=2")
+    assert row["parse_status"] == "late"
+
+
+def test_identical_resend_on_next_day_still_requires_review(env):
+    _sync(env, [env["msg"](REPORT, mid=1),
+                env["msg"](REPORT, mid=2, day=START + timedelta(days=1))])
+    row = env["db"].query_one("SELECT * FROM telegram_messages WHERE message_id=2")
+    assert row["parse_status"] == "late"
+
+
+def test_repeated_heading_preserves_reporting_cutoff(env):
+    env["settings"].day_cutoff = "02:00"
+    _sync(env, [env["msg"](REPORT, mid=1),
+                env["msg"](REPORT.replace("5.15", "8"), mid=2,
+                           day=START + timedelta(days=1), sent_hour=1),
+                env["msg"](REPORT.replace("5.15", "12"), mid=3,
+                           day=START + timedelta(days=2), sent_hour=1)])
+    p = participant(env)
+    assert cell(env, p["id"], START)["auto_distance_m"] == 8000
+    assert cell(env, p["id"], START + timedelta(days=1))["auto_distance_m"] == 12000
+
+
+def test_repeated_heading_does_not_bypass_other_validation(env):
+    _sync(env, [env["msg"](REPORT, mid=1),
+                env["msg"](REPORT.replace("5.15", "250"), mid=2,
+                           day=START + timedelta(days=1)),
+                env["msg"](REPORT.replace("Жёлтые", "Чёрные"), mid=3,
+                           day=START + timedelta(days=1))])
+    assert all(r["parse_status"] != "ok" for r in env["db"].query(
+        "SELECT parse_status FROM telegram_messages WHERE message_id IN (2,3)"))
+    c = cell(env, participant(env)["id"], START + timedelta(days=1))
+    assert c is None or c["auto_distance_m"] is None
+
+
 def test_distance_change_without_status_change_recomputes(env):
     # парсер улучшили: тот же текст теперь даёт другую дистанцию,
     # статус остался 'ok' — дневной результат всё равно должен обновиться

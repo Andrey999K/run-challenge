@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 from .config import Settings
 from .database import Database
-from .parser import ChallengeContext, parse_message
+from .parser import ChallengeContext, ParsedReport, parse_message
 
 UTC = timezone.utc
 
@@ -79,21 +79,28 @@ class SyncService:
             return summary
         ctx = load_context(db, self.settings)
         chat_id = self.settings.forum_chat_id
-        seen_ids: set[int] = set()
+        ordered_messages = []
+        for raw in messages:
+            try:
+                ordered_messages.append((int(raw["message_id"]), raw))
+            except (KeyError, TypeError, ValueError):
+                summary["errors"] += 1
+        seen_ids = {msg_id for msg_id, _ in ordered_messages}
 
         with db.transaction():
-            for raw in messages:
-                try:
-                    self._process_message(raw, ctx, chat_id, summary, force_closed)
-                    seen_ids.add(int(raw["message_id"]))
-                except Exception:
-                    summary["errors"] += 1
-
-            # Deletion detection: only on an authoritative snapshot that fully
-            # covers the messages; never on partial/failed syncs.
-            if authoritative:
+            # Remove missing messages first, so deleted reports cannot serve
+            # as evidence for correcting a new report's date.
+            if authoritative and not summary["errors"]:
                 summary["deleted"] = self._detect_deleted(
                     seen_ids, ctx, chat_id, period_from, force_closed, summary)
+
+            # Telegram returns newest first. Process older reports first so
+            # the participant's history is available even on an initial sync.
+            for _, raw in sorted(ordered_messages, key=lambda item: item[0]):
+                try:
+                    self._process_message(raw, ctx, chat_id, summary, force_closed)
+                except Exception:
+                    summary["errors"] += 1
 
             db.commit()
 
@@ -114,6 +121,43 @@ class SyncService:
         db.commit()
         summary["affected"] = None
         return summary
+
+    def _correct_repeated_date(self, parsed: ParsedReport, ctx: ChallengeContext,
+                               participant, chat_id: int, msg_id: int,
+                               sent_at: str, text: str) -> bool:
+        """Recover a report whose author reused the previous day's heading."""
+        if (parsed.status != "late" or participant is None
+                or parsed.report_date is None or parsed.distance_m is None
+                or parsed.distance_m > ctx.max_distance_m
+                or not ctx.start_date <= parsed.report_date < ctx.end_date):
+            return False
+
+        next_date = parsed.report_date + timedelta(days=1)
+        next_cutoff = datetime.combine(
+            next_date + timedelta(days=1), ctx.cutoff_time, tzinfo=ctx.tz)
+        if datetime.fromisoformat(sent_at) > next_cutoff:
+            return False
+
+        previous = self.db.query_one(
+            "SELECT text FROM telegram_messages WHERE challenge_id=? AND chat_id=?"
+            " AND participant_id=? AND report_date=? AND parse_status='ok'"
+            " AND deleted=0 AND message_id<? AND sent_at<?"
+            " ORDER BY sent_at DESC, message_id DESC LIMIT 1",
+            (self.ch["id"], chat_id, participant["id"],
+             parsed.report_date.isoformat(), msg_id, sent_at))
+        # An identical resend may actually be a duplicate of yesterday's report.
+        if previous is None or previous["text"] == text:
+            return False
+
+        next_day = (next_date - ctx.start_date).days + 1
+        parsed.error = (f"Дата исправлена автоматически: день {parsed.day_number}, "
+                        f"{parsed.report_date.isoformat()} → день {next_day}, "
+                        f"{next_date.isoformat()} (за указанный день уже был отчёт участника)")
+        parsed.report_date = next_date
+        parsed.day_number = next_day
+        parsed.status = "ok"
+        parsed.ok = True
+        return True
 
     # -------------------------------------------------------- message upsert
     def _process_message(self, raw: dict, ctx: ChallengeContext | None,
@@ -162,7 +206,11 @@ class SyncService:
                 summary["new"] += 1
                 db.audit("participant_auto_created", "participant",
                          participant["id"], None,
-                         raw.get("sender_name") or str(tg_id), source="sync")
+                         raw.get("sender_name") or str(tg_id), source="sync", commit=False)
+
+        original_date = parsed.report_date
+        corrected = self._correct_repeated_date(
+            parsed, ctx, participant, chat_id, msg_id, sent_at, text)
 
         # team conflict with participant's known team
         status = parsed.status
@@ -242,6 +290,15 @@ class SyncService:
         if parsed.ok and participant and parsed.report_date:
             summary["affected"].add((participant["id"], parsed.report_date))
 
+        if corrected and status == "ok" and (
+                existing is None or existing["parse_status"] != "ok"
+                or existing["report_date"] != parsed.report_date.isoformat()
+                or existing["error_text"] != error):
+            db.audit("report_date_corrected", "telegram_message", msg_id,
+                     old_value=original_date.isoformat(),
+                     new_value=parsed.report_date.isoformat(),
+                     source="sync", reason=error, commit=False)
+
     # ------------------------------------------------------- delete tracking
     def _detect_deleted(self, seen_ids: set[int], ctx: ChallengeContext | None,
                         chat_id: int, period_from: str | None,
@@ -265,7 +322,7 @@ class SyncService:
             deleted += 1
             summary["updated"] += 1
             db.audit("message_deleted", "telegram_message", row["message_id"],
-                     old_value="active", new_value="deleted", source="sync")
+                     old_value="active", new_value="deleted", source="sync", commit=False)
             if row["participant_id"] and row["report_date"]:
                 summary["affected"].add(
                     (row["participant_id"], date.fromisoformat(row["report_date"])))
