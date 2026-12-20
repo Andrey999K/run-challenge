@@ -131,6 +131,14 @@ def build_stats(db: Database, tz_name: str = "Europe/Moscow") -> dict:
     last_sync = db.query_one(
         "SELECT finished_at FROM sync_logs WHERE status IN ('success','partial') "
         "ORDER BY finished_at DESC LIMIT 1")
+    last_sync_at = last_sync["finished_at"] if last_sync else None
+    # Во время старта воркер ещё не успел синхронизироваться, и последний
+    # успешный синк мог быть давно (из прошлой сессии). Свежий boot считаем
+    # актуальными данными: иначе первый заход после перезапуска показывал
+    # предупреждение, которое пропадало через секунду.
+    boot_at = db.get_setting("telegram_worker_boot_at")
+    if boot_at and (last_sync_at is None or boot_at > last_sync_at):
+        last_sync_at = boot_at
 
     # дни, оставшиеся до конца челленджа включительно (сегодня считается)
     days_left = sum(1 for d in days if d >= today)
@@ -151,5 +159,5 @@ def build_stats(db: Database, tz_name: str = "Europe/Moscow") -> dict:
         "teams": team_stats,
         "participants": rows,
         "generated_at": datetime.now(UTC).isoformat(),
-        "last_sync_at": last_sync["finished_at"] if last_sync else None,
+        "last_sync_at": last_sync_at,
     }

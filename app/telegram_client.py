@@ -16,9 +16,48 @@ log = logging.getLogger(__name__)
 UTC = timezone.utc
 
 
+def _flatten_telethon_text(node) -> str:
+    """Рекурсивно склеивает текст из TL-структур TextConcat/TextPlain и т.п."""
+    if node is None:
+        return ""
+    texts = getattr(node, "texts", None)
+    if isinstance(texts, list):
+        return "".join(_flatten_telethon_text(x) for x in texts)
+    for attr in ("text", "alt"):
+        value = getattr(node, attr, None)
+        if isinstance(value, str):
+            return value
+    return ""
+
+
+def _rich_message_text(msg) -> str:
+    """Текст сообщения нового формата «страница» (rich_message).
+
+    Такие сообщения приходят с пустым msg.message: содержимое лежит в
+    блоках PageBlockParagraph / PageBlock* с подписями. Возвращаем
+    построчный текст для парсера отчётов.
+    """
+    rich = getattr(msg, "rich_message", None)
+    if rich is None:
+        return ""
+    lines = []
+    for block in getattr(rich, "blocks", None) or []:
+        text = _flatten_telethon_text(getattr(block, "text", None))
+        if not text:
+            caption = getattr(block, "caption", None)
+            if caption is not None:
+                text = _flatten_telethon_text(getattr(caption, "text", None))
+        if text:
+            lines.append(text)
+    return "\n".join(lines)
+
+
 def _to_raw(msg) -> dict:
     """Convert a Telethon message to a plain raw dict for SyncService."""
     sender = msg.sender
+    text = msg.message or ""
+    if not text.strip():
+        text = _rich_message_text(msg)
     return {
         "message_id": msg.id,
         "sent_at": (msg.date.astimezone(UTC).isoformat()
@@ -27,7 +66,7 @@ def _to_raw(msg) -> dict:
         "sender_id": msg.sender_id if not getattr(sender, "chat", False) else None,
         "sender_name": getattr(sender, "first_name", "") or "",
         "username": getattr(sender, "username", None) or None,
-        "text": msg.message or "",
+        "text": text,
     }
 
 
@@ -79,6 +118,10 @@ class TelegramWorker:
             log.info("telegram logged in as %s", me.id)
             self.connected = True
             self.last_error = ""
+            # отметка старта для публичной страницы: во время первой
+            # синхронизации данные не считаем устаревшими
+            self.state.db.set_setting(
+                "telegram_worker_boot_at", datetime.now(UTC).isoformat())
         except errors.SessionRevokedError:
             self.connected = False
             self.last_error = "сессия Telegram отозвана, нужна повторная авторизация"
