@@ -28,6 +28,10 @@ _EMOJI_RE = re.compile(
 _SEP_RE = re.compile(r"[,.\-—:]*")
 
 DAY_RE = re.compile(r"(?:день\s*(\d{1,2})\b|(\d{1,2})\s*день\b)", re.IGNORECASE)
+# число с месяцем словами: «22 декабря», «22/12», «22.12» (без «N км»)
+MONTH_RE = re.compile(
+    r"(\d{1,2})\s*(?:[.,/\-—:]?\s*([а-я]{3,12})|(\d{1,2})(?!\s*(?:км|km|километр\w*)))",
+    re.IGNORECASE)
 _NUM = r"\d+(?:[.,]\d{1,4})?"
 # выражение вида «17.31+19+3.02=39.33 км»: берём значение после последнего '='
 EQ_RE = re.compile(
@@ -114,7 +118,9 @@ def _parse_day_date(text: str, ctx: ChallengeContext) -> tuple[int | None, date 
     low = normalize(text)
     m = DAY_RE.search(low)
     if not m:
-        return None, None, "не найдена строка вида «День 2, 15 декабря»"
+        # формата «День N» нет: ищем дату вида «22 декабря» — номер дня
+        # восстановим из даты ниже
+        return _parse_month_date(low, None, ctx)
     day_number = int(m.group(1) or m.group(2))
     rest = low[m.end():]
     rest = re.sub(r"^\s*[,.\-—:]*\s*", "", rest)
@@ -154,6 +160,34 @@ def _parse_day_date(text: str, ctx: ChallengeContext) -> tuple[int | None, date 
                 return day_number, candidate, ""
         return None, None, "не удалось распознать дату отчёта"
 
+    return _finalize_day_date(day_val, month_val, day_number, ctx)
+
+
+def _parse_month_date(low: str, day_number: int | None,
+                      ctx: ChallengeContext) -> tuple[int | None, date | None, str]:
+    """Extract date without «День N» marker (e.g. «Рина, 22 декабря»)."""
+    day_val = month_val = None
+    for m in MONTH_RE.finditer(low):
+        if m.group(2):
+            word = m.group(2)
+            mv = MONTHS.get(word) or MONTHS.get(word[:3])
+            if mv:
+                day_val, month_val = int(m.group(1)), mv
+                break
+        else:
+            d, mo = int(m.group(1)), int(m.group(3))
+            if 1 <= d <= 31 and 1 <= mo <= 12:
+                day_val, month_val = d, mo
+                break
+    if day_val is None or month_val is None:
+        return None, None, "не найдена дата вида «22 декабря»"
+    return _finalize_day_date(day_val, month_val, day_number, ctx)
+
+
+def _finalize_day_date(day_val: int, month_val: int,
+                       day_number: int | None,
+                       ctx: ChallengeContext) -> tuple[int | None, date | None, str]:
+    """Pick a year in the challenge window and derive the day number."""
     # pick a year that fits the challenge window
     report_date = None
     for year in (ctx.start_date.year, ctx.start_date.year + 1):
@@ -187,8 +221,10 @@ def _num_ok(raw: str) -> bool:
 def parse_distance(text: str) -> tuple[int | None, str]:
     """Extract today's distance in integer meters.
 
-    Priority: sum expression after '=', then «Сегодня», then the last
-    «Итого»/«Всего», then a bare «N км» fallback. Never guesses negatives.
+    Priority: sum expression after '=', then «Сегодня», then «Итого» (day
+    total), then «Всего» (challenge total), then a bare «N км» fallback.
+    «Итого» wins over «Всего»: в отчётах «итого» — дневной результат, а
+    «всего» — накопительный итог за весь челлендж. Never guesses negatives.
     """
     low = normalize(text)
 
@@ -201,8 +237,11 @@ def parse_distance(text: str) -> tuple[int | None, str]:
 
     labels = list(LABEL_RE.finditer(low))
     today = [x for x in labels if x.group(1) == "сегодня"]
-    total = [x for x in labels if x.group(1) in ("итого", "всего")]
-    chosen = today[0] if today else (total[-1] if total else None)
+    total = [x for x in labels if x.group(1) == "итого"]
+    whole = [x for x in labels if x.group(1) == "всего"]
+    chosen = (today[0] if today else
+              total[-1] if total else
+              whole[-1] if whole else None)
     if chosen and _num_ok(chosen.group(2)):
         try:
             return _meters(chosen.group(2)), ""
@@ -226,7 +265,10 @@ def _is_report_candidate(text: str) -> bool:
         return False
     if DAY_RE.search(low):
         return True
-    return bool(LABEL_HINT_RE.search(low))
+    if LABEL_HINT_RE.search(low):
+        return True
+    # без «День N» и меток: команда + дата («22 декабря») + дистанция
+    return bool(MONTH_RE.search(low)) and bool(BARE_RE.search(low))
 
 
 def parse_message(text: str, sent_at_utc: datetime, ctx: ChallengeContext) -> ParsedReport:

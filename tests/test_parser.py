@@ -81,6 +81,16 @@ def test_distance_today_over_total(env):
     assert r.ok and r.distance_m == 7000
 
 
+def test_distance_itogo_over_vsego(env):
+    # «итого» — дневной результат, «всего» — накопительный итог челленджа;
+    # при наличии обеих меток берём «итого» (реальный кейс: отредактировали
+    # «итого: 12 км» на «итого: 5 км\nвсего: 12 км» — ячейка осталась 12)
+    assert parse_distance("итого: 5 км\nвсего: 12 км")[0] == 5000
+    assert parse_distance("всего: 12 км\nитого: 5 км")[0] == 5000
+    # без «итого» — «всего» остаётся запасным вариантом
+    assert parse_distance("всего: 12 км")[0] == 12000
+
+
 def test_distance_no_label_unrecognized(env):
     assert parse_distance("привет, бежал today")[0] is None
 
@@ -168,6 +178,24 @@ def test_report_after_day_end(env):
     r = parse_message("Команда Жёлтые\nДень 2, 15 декабря\nИтого: 5 км",
                       _sent(env, 1, day=date(2024, 12, 16), hour=10), env["ctx"])
     assert not r.ok and r.status == "late"
+
+
+def test_report_without_day_marker(env):
+    # «Команда Жёлтых 💛\nРина, 22 декабря\n3.11 км» — без «День N», дата и
+    # дистанция есть; номер дня восстанавливается из даты
+    r = parse_message("Команда Жёлтых 💛\nРина, 22 декабря \n3.11 км",
+                      _sent(env, 1, day=date(2024, 12, 22)), env["ctx"])
+    assert r.ok and r.status == "ok"
+    assert r.team_id == env["teams"]["Жёлтые"]
+    assert r.report_date == date(2024, 12, 22)
+    assert r.day_number == (date(2024, 12, 22) - START).days + 1
+    assert r.distance_m == 3110
+
+
+def test_date_without_day_marker_and_distance_not_report(env):
+    # дата есть, но нет дистанции — не отчёт
+    r = parse_message("Команда Жёлтых\n22 декабря", _sent(env, 1), env["ctx"])
+    assert r.status == "not_report"
 
 
 def test_not_a_report_is_ignored(env):
